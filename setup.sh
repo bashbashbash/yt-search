@@ -25,18 +25,64 @@ echo "  hearth — setup"
 echo "  ─────────────────────────────────"
 
 # ─── 1. Python ────────────────────────────────────────────────────────────────
-if ! command -v python3 &>/dev/null; then
-  err "python3 not found. Install via: brew install python"
+# hearth uses PEP 604 unions (`dict | None`), so Python 3.10 is a hard floor.
+# A bare `python3` cannot be trusted to meet it: macOS ships 3.9 as
+# /usr/bin/python3, and Homebrew does not always link an unversioned `python3`,
+# so `python3` can resolve to the system 3.9 even with newer pythons installed.
+# Building the venv on 3.9 "succeeds" and then crashes at import time, so pick
+# the newest interpreter that actually qualifies.
+HOST_PYTHON=""
+for candidate in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
+  cmd="$(command -v "$candidate" 2>/dev/null)" || continue
+  if "$cmd" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+    HOST_PYTHON="$cmd"
+    break
+  fi
+done
+
+if [ -z "$HOST_PYTHON" ]; then
+  err "no Python 3.10+ found (hearth needs 3.10 or newer).
+    Install one with: brew install python"
 fi
-ok "python3 found: $(python3 --version)"
+ok "python3 found: $("$HOST_PYTHON" --version) — $HOST_PYTHON"
 
 # ─── 2. venv ──────────────────────────────────────────────────────────────────
+# Existence is not health. Two ways a present .venv is unusable:
+#   1. its python is a dangling symlink — passes -d/-x but cannot exec, and
+#      every console script in .venv/bin inherits it through its shebang
+#   2. it was built on too old a python — setup "succeeds", then hearth
+#      crashes at import on union syntax
+# Neither is repairable in place, so report the fault and rebuild.
+venv_fault() {
+  [ -d "$VENV" ] || return 1
+  "$PYTHON" -c '' 2>/dev/null || { echo "interpreter is not runnable"; return 0; }
+  "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null \
+    || { echo "was built on $("$PYTHON" --version 2>&1), which is below 3.10"; return 0; }
+  return 1
+}
+
+if fault="$(venv_fault)"; then
+  warn "venv $fault — rebuilding"
+  rm -rf "$VENV"
+fi
+
 if [ ! -d "$VENV" ]; then
   info "Creating virtual environment..."
-  python3 -m venv "$VENV"
+  "$HOST_PYTHON" -m venv "$VENV"
   ok "venv created at .venv"
 else
   ok "venv already exists"
+fi
+
+# `-m venv` faithfully reproduces a broken base interpreter, so a brand new venv
+# can be born dead. Name the real cause instead of looping on rebuilds.
+if ! "$PYTHON" -c '' 2>/dev/null; then
+  BASE="$("$HOST_PYTHON" -c 'import sys; print(sys._base_executable)' 2>/dev/null || echo 'unknown')"
+  err "venv was created, but its python does not run.
+    Its base python points at: $BASE
+    That path is missing, so every venv built from it is broken too.
+    On Homebrew this means the python keg is unlinked. Repair it with:
+      brew link python@3.14"
 fi
 
 # ─── 3. streamlink (pip into venv) ────────────────────────────────────────────
