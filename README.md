@@ -17,6 +17,11 @@ chmod +x setup.sh run.sh
 
 First-time setup checks dependencies, creates the venv, and installs streamlink.
 
+`setup.sh` is safe to re-run. It selects the newest installed Python that meets
+the 3.10 requirement — rather than whatever `python3` resolves to, which on
+macOS is often the system 3.9 — and rebuilds the venv if the existing one
+cannot run.
+
 ## Launch
 
 ```bash
@@ -24,6 +29,10 @@ First-time setup checks dependencies, creates the venv, and installs streamlink.
 ```
 
 Run `./run.sh` anytime to launch hearth.
+
+`run.sh` checks the environment before launching. If the venv has gone stale —
+a missing interpreter, one older than Python 3.10, or missing `yt-dlp` — it
+reports what is wrong and offers to re-run `setup.sh` to repair it.
 
 ## Usage
 
@@ -122,7 +131,7 @@ test dependencies, then points git at the tracked `.githooks/` directory
 | `hearth.py` | CLI entry point — platform menu, search interaction, playback, history |
 | `youtube.py` | YouTube data adapter — search, fuzzy ranking, stream URL resolution |
 | `twitch.py` | Twitch data adapter — Device Code Grant OAuth, Helix API, followed channels |
-| `setup.sh` | First-time dependency check and venv setup |
-| `run.sh` | Launch script — activates venv and runs hearth.py |
+| `setup.sh` | Dependency check and venv setup — rebuilds the venv if it is unusable |
+| `run.sh` | Launch script — verifies the venv, offers repair, then runs hearth.py |
 | `scripts/install-hooks.sh` | One-time dev setup: gitleaks, dev deps, git hooks |
 | `.githooks/` | Tracked pre-commit/pre-push hooks (secrets scan, tests, branch guard) |
