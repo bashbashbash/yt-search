@@ -1,0 +1,52 @@
+#!/bin/bash
+# .githooks/pre-commit — secrets scan + test suite, gated before every commit.
+#
+# Enabled by: git config core.hooksPath .githooks   (see scripts/install-hooks.sh)
+#
+# Rationale: this is the earliest point a secret can be caught — before it
+# enters even *local* git history. Tests run here too because CLAUDE.md
+# already states "all tests must pass before committing"; this just enforces
+# what was previously a trust-based rule.
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+NC='\033[0m'
+
+fail() { echo -e "${RED}✗ $1${NC}" >&2; exit 1; }
+ok()   { echo -e "${GREEN}✔ $1${NC}"; }
+
+# ─── 1. Secrets scan (staged changes only — fast, scoped to this commit) ──────
+if ! command -v gitleaks &>/dev/null; then
+  fail "gitleaks not found. Install with: brew install gitleaks
+    (or run ./scripts/install-hooks.sh to set up dev tooling)"
+fi
+
+echo "→ Scanning staged changes for secrets..."
+if ! gitleaks protect --staged --redact --verbose; then
+  fail "gitleaks found a likely secret in staged changes — commit blocked.
+    Remove it, then retry. To re-check only:
+      gitleaks protect --staged --redact --verbose"
+fi
+ok "no secrets detected"
+
+# ─── 2. Test suite ──────────────────────────────────────────────────────────
+VENV_PY="$REPO_ROOT/.venv/bin/python"
+if [ ! -x "$VENV_PY" ]; then
+  fail "no venv found at .venv — run ./setup.sh first"
+fi
+if ! "$VENV_PY" -c "import pytest" &>/dev/null; then
+  fail "pytest not installed in the venv. Run:
+    .venv/bin/pip install -r requirements-dev.txt"
+fi
+
+echo "→ Running test suite..."
+if ! "$VENV_PY" -m pytest tests/ -q; then
+  fail "tests failed — commit blocked.
+    Fix the failure, or bypass deliberately with: git commit --no-verify"
+fi
+ok "tests passed"

@@ -1,0 +1,35 @@
+#!/bin/bash
+# .githooks/pre-push — secrets backstop before anything leaves this machine.
+#
+# Enabled by: git config core.hooksPath .githooks   (see scripts/install-hooks.sh)
+#
+# This re-scans full repo history, not just the commits in this push. Two
+# reasons pre-commit alone isn't enough:
+#   1. hooks live in .git/hooks and are NOT cloned — a contributor who hasn't
+#      run scripts/install-hooks.sh has no pre-commit gate at all
+#   2. --no-verify skips pre-commit outright
+# Scanning full history (not just the push range) is deliberately simple
+# rather than clever: this repo is small enough that it's still sub-second,
+# and it also catches a secret that slipped in before this hook existed.
+# Revisit if history size ever makes that noticeably slow.
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+NC='\033[0m'
+
+if ! command -v gitleaks &>/dev/null; then
+  echo -e "${RED}✗ gitleaks not found. Install with: brew install gitleaks${NC}" >&2
+  exit 1
+fi
+
+echo "→ Scanning full history for secrets before push..."
+if ! gitleaks detect --source "$REPO_ROOT" --redact --verbose; then
+  echo -e "${RED}✗ gitleaks found a likely secret in repo history — push blocked.${NC}" >&2
+  exit 1
+fi
+echo -e "${GREEN}✔ no secrets detected${NC}"
