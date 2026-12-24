@@ -22,6 +22,24 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 NC='\033[0m'
 
+# ─── 1. No direct pushes to main ───────────────────────────────────────────
+# CLAUDE.md has always said "never push directly to main" — this is what
+# actually enforces it locally, fast, before touching the network. It's a
+# backstop, not the authoritative check: GitHub branch protection (PR +
+# passing CI required, enforced for admins too) is what can't be bypassed
+# by deleting a hook or skipping install-hooks.sh. This just fails faster.
+#
+# Pre-push hook protocol: one line per ref on stdin,
+#   <local ref> <local sha> <remote ref> <remote sha>
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo -e "${RED}✗ direct push to $remote_ref is blocked — open a PR instead.${NC}" >&2
+      exit 1
+      ;;
+  esac
+done
+
 if ! command -v gitleaks &>/dev/null; then
   echo -e "${RED}✗ gitleaks not found. Install with: brew install gitleaks${NC}" >&2
   exit 1

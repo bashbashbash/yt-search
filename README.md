@@ -99,6 +99,22 @@ Both `.twitch_config` and `.twitch_token` are gitignored.
 
 Performance data and the benchmark script live on the [`benchmark`](../../tree/benchmark) branch. See `benchmark.py` there for details and instructions.
 
+## Contributing
+
+`main` is protected: no direct pushes, even from the repo owner — every
+change goes through a PR with CI passing. Run once, after `setup.sh`:
+
+```bash
+./scripts/install-hooks.sh
+```
+
+This installs [gitleaks](https://github.com/gitleaks/gitleaks) and the dev
+test dependencies, then points git at the tracked `.githooks/` directory
+(`core.hooksPath`), so a plain `.git/hooks` clone doesn't silently skip them:
+
+- **pre-commit** — scans staged changes for secrets, then runs the test suite. Both must pass to commit.
+- **pre-push** — refuses a direct push to `main`, then re-scans full history for secrets as a backstop (covers `--no-verify`, or a clone that skipped `install-hooks.sh`).
+
 ## Files
 
 | File | Purpose |
@@ -108,3 +124,5 @@ Performance data and the benchmark script live on the [`benchmark`](../../tree/b
 | `twitch.py` | Twitch data adapter — Device Code Grant OAuth, Helix API, followed channels |
 | `setup.sh` | First-time dependency check and venv setup |
 | `run.sh` | Launch script — activates venv and runs hearth.py |
+| `scripts/install-hooks.sh` | One-time dev setup: gitleaks, dev deps, git hooks |
+| `.githooks/` | Tracked pre-commit/pre-push hooks (secrets scan, tests, branch guard) |
