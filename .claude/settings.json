@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "agent",
+            "if": "Bash(git push*)",
+            "prompt": "Before this git push proceeds, review the diff between HEAD and its upstream/base branch for concrete, high-confidence security defects: hardcoded secrets or credentials, injection vulnerabilities, unsafe deserialization, path traversal, SSRF, and similar. Use git diff/git log to inspect the actual changed content, not just filenames. This repo already runs gitleaks pre-commit and pre-push for secrets specifically — focus on logic-level issues gitleaks can't catch. Report any concrete finding with file:line context; if nothing concerning turns up, say so in one line. This is advisory only: note findings for the user, do not attempt to block, modify, or re-run the push yourself. Hook input: $ARGUMENTS",
+            "timeout": 180,
+            "statusMessage": "Reviewing diff for security issues before push..."
+          }
+        ]
+      }
+    ]
+  }
+}
